@@ -1,0 +1,154 @@
+# Payment Gateway
+
+A backend payment gateway built as a portfolio project: money-correct by construction, with a
+double-entry ledger, idempotent APIs, verified webhooks, and reconciliation against provider
+settlement files.
+
+The goal is not to move real money — it is to show how the money path stays correct under
+retries, duplicate requests, and out-of-order events.
+
+## Status
+
+| Phase | Scope | State |
+| --- | --- | --- |
+| 1 | Skeleton: web, PostgreSQL, Flyway schema, error contract, CI | done |
+| 2 | Payments + double-entry ledger, simulator provider, idempotency | done |
+| 3 | Inbound webhooks, outbox delivery with retries | planned |
+| 4 | Refunds (full and partial) with reversing journals | planned |
+| 5 | Settlement import and reconciliation reports | planned |
+| 6 | Midtrans adapter (Core API, sandbox) behind the same port | planned |
+| 7 | README/demo polish, OpenAPI, read-only dashboard | planned |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    M[Merchant] -->|REST + API key| API[Payment API]
+    P[Provider] -->|signed webhook| WH[Webhook inbox]
+    API --> PAY[payment module]
+    WH --> PAY
+    PAY --> LED[ledger module]
+    PAY --> OUT[outbox / notify]
+    OUT -->|signed webhook| M
+    SET[settlement import] --> REC[reconciliation]
+    REC --> LED
+    PAY --> PORT{PaymentProvider port}
+    PORT --> SIM[simulator]
+    PORT --> MID[midtrans]
+```
+
+- Modular monolith, one deployable, package-per-feature with enforced boundaries.
+- Money is `long` minor units plus ISO-4217 currency; no floating point anywhere.
+- Every value movement is a balanced journal entry; balances are derived, never overwritten.
+- Idempotency at the API, at the webhook inbox, and in the outbox dispatcher.
+- Failures are RFC 7807 `application/problem+json` with a stable `code` and a `traceId`.
+
+## Requirements
+
+- Java 21 (this repo was developed with Temurin 21)
+- Docker (PostgreSQL 16 via `compose.yaml`, Testcontainers for tests)
+
+## Run
+
+```bash
+cp .env.example .env          # optional; defaults match compose
+docker compose up -d postgres
+JAVA_HOME=/path/to/jdk-21 ./mvnw spring-boot:run
+curl -s localhost:8080/actuator/health
+# {"status":"UP"}
+```
+
+Flyway applies the schema on startup. `ddl-auto` is `validate`: Hibernate never creates tables.
+
+## Database access
+
+The container publishes PostgreSQL on host port **5433** (container port stays 5432), so it does
+not collide with a locally installed PostgreSQL.
+
+| Setting | Value |
+| --- | --- |
+| Host | `localhost` |
+| Port | `5433` |
+| Database | `payment_gateway` |
+| User / password | `payment_gateway` / `payment_gateway` |
+| JDBC URL | `jdbc:postgresql://localhost:5433/payment_gateway` |
+
+DBeaver: *New Database Connection → PostgreSQL*, fill the values above, **Test Connection**
+(download the driver when prompted), **Finish**. The schema has 13 domain tables under
+`public` plus `flyway_schema_history`. These credentials are local development only.
+
+## Try the flow
+
+Seed data includes one merchant with the API key `sk_demo_merchant_key` (local dev only).
+
+```bash
+# 1. create a payment (idempotency key is required)
+curl -s -X POST localhost:8080/v1/payments \
+  -H 'X-API-Key: sk_demo_merchant_key' \
+  -H 'Idempotency-Key: demo-1' \
+  -H 'Content-Type: application/json' \
+  -d '{"amountMinor":150000,"currency":"IDR","method":"VA_BCA"}'
+
+# 2. the payer pays the virtual account (simulator only)
+curl -s -X POST localhost:8080/v1/simulator/pay/<vaNumber>
+
+# 3. read the ledger
+curl -s localhost:8080/v1/ledger/trial-balance -H 'X-API-Key: sk_demo_merchant_key'
+```
+
+Repeating step 1 with the same `Idempotency-Key` and body returns the stored response and
+creates nothing new; the same key with a different body is `409`. A replay returns the response
+as of creation, so read the payment again for its current status.
+
+## Test
+
+```bash
+JAVA_HOME=/path/to/jdk-21 ./mvnw verify
+```
+
+Tests start a real PostgreSQL 16 container. There is no H2 profile and there will not be one:
+the schema uses `timestamptz`, partial unique indexes, and check constraints that H2 does not
+reproduce faithfully.
+
+## Layout
+
+```
+src/main/java/com/agentai/paymentgateway
+├── shared/          # money, ids, clock, problem+json error contract
+├── payment/         # payment lifecycle, state machine, idempotency
+├── ledger/          # accounts, journal entries, trial balance
+├── provider/        # PaymentProvider port + simulator (midtrans in phase 6)
+├── webhook/         # (phase 3) signature verification, inbox, dedupe
+├── notify/          # (phase 3) outbox dispatcher, merchant webhooks
+├── settlement/      # (phase 5) settlement import and reconciliation
+└── merchant/        # API-key identity for merchants
+```
+
+## Error contract
+
+Every failure returns `application/problem+json`:
+
+```json
+{
+  "type": "https://errors.payment-gateway.local/payment_not_found",
+  "title": "Not Found",
+  "status": 404,
+  "detail": "payment 42 not found",
+  "instance": "/v1/payments/42",
+  "code": "PAYMENT_NOT_FOUND",
+  "traceId": "3f6f0f0e-..."
+}
+```
+
+## Security notes
+
+- No credentials in the repository. `.env` is ignored; `.env.example` documents the variables.
+- API keys are stored as SHA-256 hashes with a server-side pepper; merchant webhook secrets are
+  stored AES-GCM-encrypted.
+- Inbound webhooks are verified over the raw body with a timestamp tolerance window and deduped
+  by provider event id.
+- Card data is out of scope: this gateway never stores PANs.
+
+## License
+
+MIT

@@ -1,13 +1,11 @@
 package com.agentai.paymentgateway;
 
+import com.agentai.paymentgateway.support.PostgresTestBase;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
 
-@SpringBootTest
-class PaymentGatewayApplicationTests {
+class PaymentGatewayApplicationTests extends PostgresTestBase {
 
     @Test
     void contextLoads() {
     }
-
 }

@@ -31,3 +31,82 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### Gradle ###
+.gradle/
+
+### Environment & secrets ###
+# Local env files (keep the template)
+.env
+.env.*
+!.env.example
+*.env
+
+# Spring Boot local / secret profile overrides
+**/application-local.properties
+**/application-local.yml
+**/application-local.yaml
+**/application-secret.properties
+**/application-secret.yml
+**/application-secret.yaml
+**/application-private.properties
+**/application-private.yml
+**/application-private.yaml
+
+# Keys, certificates, keystores
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.truststore
+*.crt
+*.cer
+id_rsa*
+id_ed25519*
+secrets/
+.secrets/
+
+# Credential / service-account files
+credentials.json
+service-account*.json
+config.local.*
+
+### Local data & runtime ###
+*.log
+logs/
+*.pid
+*.hprof
+*.db
+*.sqlite
+*.sqlite3
+/data/
+/tmp/
+/uploads/
+/storage/
+
+### OS junk ###
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+*~
+
+### Tooling scratch ###
+.openclaw/
+
+### Agent workspace / local-only notes (never part of the project) ###
+AGENTS.md
+SOUL.md
+USER.md
+IDENTITY.md
+MEMORY.md
+HEARTBEAT.md
+memory/
+skills/
+docs/superpowers/
+.openclaw/
+.agents/
