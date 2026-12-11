@@ -1,6 +1,7 @@
 package com.agentai.paymentgateway.payment.application;
 
 import com.agentai.paymentgateway.ledger.application.LedgerService;
+import com.agentai.paymentgateway.notify.OutboxStore;
 import com.agentai.paymentgateway.payment.domain.Payment;
 import com.agentai.paymentgateway.payment.domain.PaymentRepository;
 import com.agentai.paymentgateway.payment.domain.PaymentStatus;
@@ -10,6 +11,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.Map;
+
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Drives a payment to PAID and posts the ledger entry in the same transaction.
@@ -20,10 +24,15 @@ public class MarkPaymentPaidService {
 
     private final PaymentRepository payments;
     private final LedgerService ledger;
+    private final OutboxStore outbox;
+    private final ObjectMapper objectMapper;
 
-    public MarkPaymentPaidService(PaymentRepository payments, LedgerService ledger) {
+    public MarkPaymentPaidService(PaymentRepository payments, LedgerService ledger,
+                                  OutboxStore outbox, ObjectMapper objectMapper) {
         this.payments = payments;
         this.ledger = ledger;
+        this.outbox = outbox;
+        this.objectMapper = objectMapper;
     }
 
     @Transactional
@@ -44,6 +53,19 @@ public class MarkPaymentPaidService {
         payment.markPaid(now);
         Payment saved = payments.save(payment);
         ledger.postPaid(saved, now);
+        enqueuePaidEvent(saved, now);
         return PaymentView.from(saved);
+    }
+
+    private void enqueuePaidEvent(Payment payment, Instant occurredAt) {
+        String payload = objectMapper.writeValueAsString(Map.of(
+                "event", "payment.paid",
+                "paymentId", payment.id().toString(),
+                "merchantId", payment.merchantId().toString(),
+                "amountMinor", payment.amount().amountMinor(),
+                "currency", payment.amount().currency().name(),
+                "status", payment.status().name(),
+                "occurredAt", occurredAt.toString()));
+        outbox.enqueue("payment.paid", payment.id(), payload);
     }
 }

@@ -27,6 +27,17 @@ public class JdbcMerchantDirectory {
     public record Merchant(UUID id, String name) {
     }
 
+    public record WebhookConfig(String url, String secretEnc) {
+    }
+
+    public Optional<WebhookConfig> webhookConfig(UUID merchantId) {
+        return jdbc.sql("select webhook_url, webhook_secret_enc from merchant where id = ?")
+                .param(merchantId)
+                .query((rs, rowNum) -> new WebhookConfig(rs.getString("webhook_url"),
+                        rs.getString("webhook_secret_enc")))
+                .optional();
+    }
+
     public Optional<Merchant> authenticate(String rawApiKey) {
         if (rawApiKey == null || rawApiKey.isBlank()) {
             return Optional.empty();

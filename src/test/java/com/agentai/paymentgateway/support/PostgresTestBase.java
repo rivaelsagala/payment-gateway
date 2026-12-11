@@ -12,7 +12,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  * end of each test class, which breaks Spring's cached contexts that still point at the old port.
  * Ryuk removes the container when the JVM exits.
  */
-@SpringBootTest
+@SpringBootTest(properties = {"app.scheduling.enabled=false"})
 public abstract class PostgresTestBase {
 
     @ServiceConnection

@@ -1,6 +1,9 @@
 spring:
   application:
     name: payment-gateway
+  # Local .env is read as a properties file; real env vars still win over it.
+  config:
+    import: optional:file:.env[.properties]
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5433/payment_gateway}
     username: ${DB_USERNAME:payment_gateway}
@@ -33,3 +36,14 @@ management:
   info:
     env:
       enabled: true
+
+app:
+  simulator:
+    enabled: ${SIMULATOR_ENABLED:true}
+    webhook-secret: ${SIMULATOR_WEBHOOK_SECRET:simulator-dev-secret}
+  webhook:
+    tolerance: PT5M
+    enc-key: ${WEBHOOK_SECRET_ENC_KEY:dev-only-change-me}
+    reprocess-interval: 15000
+  outbox:
+    poll-interval: 5000

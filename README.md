@@ -13,7 +13,7 @@ retries, duplicate requests, and out-of-order events.
 | --- | --- | --- |
 | 1 | Skeleton: web, PostgreSQL, Flyway schema, error contract, CI | done |
 | 2 | Payments + double-entry ledger, simulator provider, idempotency | done |
-| 3 | Inbound webhooks, outbox delivery with retries | planned |
+| 3 | Inbound webhooks, outbox delivery with retries | done |
 | 4 | Refunds (full and partial) with reversing journals | planned |
 | 5 | Settlement import and reconciliation reports | planned |
 | 6 | Midtrans adapter (Core API, sandbox) behind the same port | planned |
@@ -100,6 +100,23 @@ Repeating step 1 with the same `Idempotency-Key` and body returns the stored res
 creates nothing new; the same key with a different body is `409`. A replay returns the response
 as of creation, so read the payment again for its current status.
 
+## Webhooks
+
+Inbound callbacks are verified **before** parsing, over the exact bytes received:
+
+```
+POST /v1/webhooks/simulator
+X-Signature: t=<epoch-seconds>,v1=<hex hmac-sha256(secret, "t.body")>
+```
+
+- Signature timestamp must be within 5 minutes (`app.webhook.tolerance`).
+- Every event lands in `webhook_inbox`; the unique `(provider, provider_event_id)` makes a repeated
+  delivery a no-op.
+- A callback for a payment that does not exist yet is parked and retried with backoff by a
+  scheduled job, so a lost-then-found payment heals without provider intervention.
+- A paid callback enqueues `payment.paid` in the outbox. The dispatcher signs deliveries to the
+  merchant with `X-Signature` and `X-Event-Id`, retrying with exponential backoff.
+
 ## Test
 
 ```bash
@@ -118,8 +135,8 @@ src/main/java/com/agentai/paymentgateway
 ├── payment/         # payment lifecycle, state machine, idempotency
 ├── ledger/          # accounts, journal entries, trial balance
 ├── provider/        # PaymentProvider port + simulator (midtrans in phase 6)
-├── webhook/         # (phase 3) signature verification, inbox, dedupe
-├── notify/          # (phase 3) outbox dispatcher, merchant webhooks
+├── webhook/         # signature verification, inbox dedupe, reprocess job
+├── notify/          # outbox dispatcher, signed merchant webhooks
 ├── settlement/      # (phase 5) settlement import and reconciliation
 └── merchant/        # API-key identity for merchants
 ```
