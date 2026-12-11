@@ -81,6 +81,25 @@ public final class Payment {
         transitionTo(PaymentStatus.PAID, now);
     }
 
+    /**
+     * Applies a successful refund: the payment becomes PARTIALLY_REFUNDED, or REFUNDED when the
+     * whole captured amount is returned. Refunding more than captured is refused.
+     */
+    public void applyRefund(Money totalRefunded, Instant now) {
+        if (totalRefunded.currency() != amount.currency()) {
+            throw new ApiException(ApiErrorCode.VALIDATION_FAILED, "refund currency mismatch");
+        }
+        if (totalRefunded.isGreaterThan(amount)) {
+            throw new ApiException(ApiErrorCode.REFUND_EXCEEDS_CAPTURE,
+                    "refund total " + totalRefunded.amountMinor()
+                            + " exceeds captured " + amount.amountMinor());
+        }
+        PaymentStatus next = totalRefunded.amountMinor() == amount.amountMinor()
+                ? PaymentStatus.REFUNDED
+                : PaymentStatus.PARTIALLY_REFUNDED;
+        transitionTo(next, now);
+    }
+
     public void markFailed(Instant now) {
         transitionTo(PaymentStatus.FAILED, now);
     }

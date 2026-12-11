@@ -29,10 +29,10 @@ class SchemaTest extends PostgresTestBase {
     }
 
     @Test
-    void flywayAppliedV1() {
+    void flywayAppliedAllMigrations() {
         Integer applied = jdbc.queryForObject(
                 "select count(*) from flyway_schema_history where success", Integer.class);
-        assertThat(applied).isEqualTo(2);
+        assertThat(applied).isGreaterThanOrEqualTo(3);
     }
 
     @Test

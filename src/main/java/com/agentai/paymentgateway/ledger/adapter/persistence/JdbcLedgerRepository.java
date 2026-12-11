@@ -57,6 +57,15 @@ public class JdbcLedgerRepository implements LedgerRepository {
     }
 
     @Override
+    public boolean hasEntryForRefund(UUID refundId) {
+        Integer count = jdbc.sql("select count(*) from journal_entry where refund_id = ?")
+                .param(refundId)
+                .query(Integer.class)
+                .single();
+        return count != null && count > 0;
+    }
+
+    @Override
     public List<AccountBalance> trialBalance(MoneyCurrency currency) {
         List<Map<String, Object>> rows = jdbc.sql("""
                         select a.code,

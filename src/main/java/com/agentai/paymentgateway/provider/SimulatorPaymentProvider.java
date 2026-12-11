@@ -38,6 +38,11 @@ public class SimulatorPaymentProvider implements PaymentProvider {
     }
 
     @Override
+    public RefundResult refund(RefundCommand command) {
+        return new RefundResult("REF-" + shortHash(command.refundId()), true);
+    }
+
+    @Override
     public Optional<ProviderStatus> fetchStatus(String providerRef) {
         return Optional.empty();
     }

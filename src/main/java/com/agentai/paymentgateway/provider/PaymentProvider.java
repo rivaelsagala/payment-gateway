@@ -12,5 +12,7 @@ public interface PaymentProvider {
 
     ChargeResult charge(ChargeCommand command);
 
+    RefundResult refund(RefundCommand command);
+
     Optional<ProviderStatus> fetchStatus(String providerRef);
 }

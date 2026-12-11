@@ -14,7 +14,7 @@ retries, duplicate requests, and out-of-order events.
 | 1 | Skeleton: web, PostgreSQL, Flyway schema, error contract, CI | done |
 | 2 | Payments + double-entry ledger, simulator provider, idempotency | done |
 | 3 | Inbound webhooks, outbox delivery with retries | done |
-| 4 | Refunds (full and partial) with reversing journals | planned |
+| 4 | Refunds (full and partial) with reversing journals | done |
 | 5 | Settlement import and reconciliation reports | planned |
 | 6 | Midtrans adapter (Core API, sandbox) behind the same port | planned |
 | 7 | README/demo polish, OpenAPI, read-only dashboard | planned |
@@ -116,6 +116,26 @@ X-Signature: t=<epoch-seconds>,v1=<hex hmac-sha256(secret, "t.body")>
   scheduled job, so a lost-then-found payment heals without provider intervention.
 - A paid callback enqueues `payment.paid` in the outbox. The dispatcher signs deliveries to the
   merchant with `X-Signature` and `X-Event-Id`, retrying with exponential backoff.
+
+## Refunds
+
+```bash
+curl -s -X POST localhost:8080/v1/payments/<paymentId>/refunds \
+  -H 'X-API-Key: sk_demo_merchant_key' \
+  -H 'Idempotency-Key: refund-1' \
+  -H 'Content-Type: application/json' \
+  -d '{"amountMinor":75000}'
+```
+
+Omit `amountMinor` to refund the remaining captured amount.
+
+- Refunds are allowed on `PAID`, `SETTLED`, and `PARTIALLY_REFUNDED`; anything else is `409`.
+- The sum of successful refunds can never exceed the captured amount (`422 REFUND_EXCEEDS_CAPTURE`).
+- A full refund moves the payment to `REFUNDED`, a partial one to `PARTIALLY_REFUNDED`.
+- Ledger: before settlement `DR MERCHANT_PAYABLE / CR PROVIDER_RECEIVABLE`; after settlement
+  `DR MERCHANT_RECEIVABLE / CR BANK_CASH`.
+- The same `Idempotency-Key` returns the original refund; the same key with a different amount
+  is `409`.
 
 ## Test
 

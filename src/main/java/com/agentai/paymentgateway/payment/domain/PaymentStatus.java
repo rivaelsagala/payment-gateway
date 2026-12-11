@@ -26,6 +26,10 @@ public enum PaymentStatus {
         };
     }
 
+    public boolean allowsRefund() {
+        return this == PAID || this == SETTLED || this == PARTIALLY_REFUNDED;
+    }
+
     public boolean isTerminal() {
         return this == EXPIRED || this == FAILED || this == REFUNDED;
     }
