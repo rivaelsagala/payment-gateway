@@ -15,7 +15,7 @@ retries, duplicate requests, and out-of-order events.
 | 2 | Payments + double-entry ledger, simulator provider, idempotency | done |
 | 3 | Inbound webhooks, outbox delivery with retries | done |
 | 4 | Refunds (full and partial) with reversing journals | done |
-| 5 | Settlement import and reconciliation reports | planned |
+| 5 | Settlement import and reconciliation reports | done |
 | 6 | Midtrans adapter (Core API, sandbox) behind the same port | planned |
 | 7 | README/demo polish, OpenAPI, read-only dashboard | planned |
 
@@ -136,6 +136,29 @@ Omit `amountMinor` to refund the remaining captured amount.
   `DR MERCHANT_RECEIVABLE / CR BANK_CASH`.
 - The same `Idempotency-Key` returns the original refund; the same key with a different amount
   is `409`.
+
+## Settlement and reconciliation
+
+```bash
+# 1. provider settlement file (simulator)
+curl -s localhost:8080/v1/simulator/settlements/2026-12-11.csv
+
+# 2. import it (admin key, seeded as dev-admin-key in .env)
+curl -s -X POST localhost:8080/v1/settlements/import \
+  -H 'X-Admin-Key: dev-admin-key' -H 'Content-Type: application/json' \
+  -d '{"provider":"simulator","settlementDate":"2026-12-11","csv":"type,provider_ref,amount_minor,fee_minor,settled_at\n..."}'
+
+# 3. explain every difference
+curl -s localhost:8080/v1/reconciliation/2026-12-11 -H 'X-API-Key: sk_demo_merchant_key'
+```
+
+- A capture row settles the payment and posts `DR BANK_CASH (net) + DR MERCHANT_PAYABLE (fee) / CR
+  PROVIDER_RECEIVABLE (gross)`.
+- A `PAID` payment missing from the file is `missing_in_settlement`; a report row with no payment
+  is `missing_in_system`; a wrong amount is `amount_mismatch`; repeated refs are `duplicate_refs`.
+- A report row for a payment we never saw as paid is a recovery: it is marked paid (with a ledger
+  entry) and settled, counted as `recovered`.
+- Importing the same date twice is `409 SETTLEMENT_ALREADY_IMPORTED`.
 
 ## Test
 

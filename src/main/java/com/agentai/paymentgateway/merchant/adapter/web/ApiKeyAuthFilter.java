@@ -16,8 +16,9 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Authenticates merchant API calls with {@code X-API-Key}. Simulator and webhook endpoints are
- * excluded: the simulator is the local provider surface, webhooks are verified by signature.
+ * Authenticates merchant API calls with {@code X-API-Key}. Simulator, webhook, and settlement
+ * import endpoints are excluded: the simulator is the local provider surface, webhooks are
+ * verified by signature, and settlement import uses its own admin key.
  */
 @Component
 public class ApiKeyAuthFilter extends OncePerRequestFilter {
@@ -39,6 +40,7 @@ public class ApiKeyAuthFilter extends OncePerRequestFilter {
         return !path.startsWith("/v1/")
                 || path.startsWith("/v1/simulator")
                 || path.startsWith("/v1/webhooks")
+                || path.startsWith("/v1/settlements")
                 || "OPTIONS".equalsIgnoreCase(request.getMethod());
     }
 

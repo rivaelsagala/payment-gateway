@@ -12,7 +12,7 @@ import java.util.UUID;
  * double-entry is enforced by the type, not by convention.
  */
 public record JournalEntry(UUID id, String description, UUID paymentId, UUID refundId,
-                           Instant occurredAt, List<JournalLine> lines) {
+                           String entryType, Instant occurredAt, List<JournalLine> lines) {
 
     public JournalEntry {
         if (lines == null || lines.size() < 2) {
@@ -38,10 +38,10 @@ public record JournalEntry(UUID id, String description, UUID paymentId, UUID ref
         }
     }
 
-    public static JournalEntry of(String description, UUID paymentId, Instant occurredAt,
-                                  JournalLine... lines) {
-        return new JournalEntry(UUID.randomUUID(), description, paymentId, null, occurredAt,
-                List.of(lines));
+    public static JournalEntry of(String entryType, String description, UUID paymentId,
+                                  Instant occurredAt, JournalLine... lines) {
+        return new JournalEntry(UUID.randomUUID(), description, paymentId, null, entryType,
+                occurredAt, List.of(lines));
     }
 
     public Money total() {

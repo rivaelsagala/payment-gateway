@@ -100,6 +100,11 @@ public final class Payment {
         transitionTo(next, now);
     }
 
+    /** Provider settled the capture into our bank account. */
+    public void markSettled(Instant now) {
+        transitionTo(PaymentStatus.SETTLED, now);
+    }
+
     public void markFailed(Instant now) {
         transitionTo(PaymentStatus.FAILED, now);
     }

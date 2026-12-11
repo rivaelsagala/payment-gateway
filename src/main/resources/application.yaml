@@ -47,3 +47,4 @@ app:
     reprocess-interval: 15000
   outbox:
     poll-interval: 5000
+  admin-key: ${ADMIN_KEY:dev-admin-key}

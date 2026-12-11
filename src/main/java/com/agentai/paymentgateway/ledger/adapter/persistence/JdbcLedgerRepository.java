@@ -31,9 +31,10 @@ public class JdbcLedgerRepository implements LedgerRepository {
 
     @Override
     public void append(JournalEntry entry) {
-        jdbc.sql("insert into journal_entry (id, description, payment_id, refund_id, external_ref, occurred_at) " +
-                        "values (?, ?, ?, ?, null, ?)")
+        jdbc.sql("insert into journal_entry (id, description, payment_id, refund_id, entry_type, " +
+                        "external_ref, occurred_at) values (?, ?, ?, ?, ?, null, ?)")
                 .params(entry.id(), entry.description(), entry.paymentId(), entry.refundId(),
+                        entry.entryType(),
                         OffsetDateTime.ofInstant(entry.occurredAt(), ZoneOffset.UTC))
                 .update();
 
@@ -49,7 +50,8 @@ public class JdbcLedgerRepository implements LedgerRepository {
 
     @Override
     public boolean hasEntryForPayment(UUID paymentId) {
-        Integer count = jdbc.sql("select count(*) from journal_entry where payment_id = ?")
+        Integer count = jdbc.sql("select count(*) from journal_entry where payment_id = ? " +
+                        "and entry_type = 'PAYMENT_PAID'")
                 .param(paymentId)
                 .query(Integer.class)
                 .single();
@@ -58,8 +60,19 @@ public class JdbcLedgerRepository implements LedgerRepository {
 
     @Override
     public boolean hasEntryForRefund(UUID refundId) {
-        Integer count = jdbc.sql("select count(*) from journal_entry where refund_id = ?")
+        Integer count = jdbc.sql("select count(*) from journal_entry where refund_id = ? " +
+                        "and entry_type = 'REFUND'")
                 .param(refundId)
+                .query(Integer.class)
+                .single();
+        return count != null && count > 0;
+    }
+
+    @Override
+    public boolean hasEntry(UUID paymentId, String entryType) {
+        Integer count = jdbc.sql("select count(*) from journal_entry " +
+                        "where payment_id = ? and entry_type = ?")
+                .params(paymentId, entryType)
                 .query(Integer.class)
                 .single();
         return count != null && count > 0;

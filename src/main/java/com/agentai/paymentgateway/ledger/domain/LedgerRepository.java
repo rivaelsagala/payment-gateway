@@ -14,5 +14,7 @@ public interface LedgerRepository {
 
     boolean hasEntryForRefund(UUID refundId);
 
+    boolean hasEntry(UUID paymentId, String entryType);
+
     List<AccountBalance> trialBalance(MoneyCurrency currency);
 }
