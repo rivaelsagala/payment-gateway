@@ -1,6 +1,7 @@
 package com.agentai.paymentgateway.provider;
 
 import com.agentai.paymentgateway.shared.money.MoneyCurrency;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
@@ -16,6 +17,7 @@ import java.util.Optional;
  * gives tests a stable failure path.
  */
 @Component
+@ConditionalOnProperty(name = "app.provider", havingValue = "simulator", matchIfMissing = true)
 public class SimulatorPaymentProvider implements PaymentProvider {
 
     public static final String CODE = "simulator";

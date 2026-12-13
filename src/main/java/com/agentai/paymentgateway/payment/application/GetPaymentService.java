@@ -18,6 +18,12 @@ public class GetPaymentService {
     }
 
     @Transactional(readOnly = true)
+    public java.util.List<PaymentView> recent(UUID merchantId, int limit) {
+        int size = Math.max(1, Math.min(limit, 100));
+        return payments.recent(merchantId, size).stream().map(PaymentView::from).toList();
+    }
+
+    @Transactional(readOnly = true)
     public PaymentView byId(UUID merchantId, UUID paymentId) {
         return payments.findById(paymentId)
                 .filter(p -> p.merchantId().equals(merchantId))

@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Payment Gateway — read-only dashboard</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 0; padding: 24px; max-width: 1100px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p.sub { margin: 0 0 20px; opacity: .7; }
+  section { margin: 28px 0; }
+  h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .08em; opacity: .7; }
+  input, button { font: inherit; padding: 8px 10px; border-radius: 6px; border: 1px solid #8884; }
+  button { cursor: pointer; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid #8883; }
+  th { font-weight: 600; opacity: .7; }
+  code { font-size: 13px; }
+  .ok { color: #16794a; font-weight: 600; }
+  .bad { color: #b3261e; font-weight: 600; }
+  .muted { opacity: .6; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+</style>
+</head>
+<body>
+<h1>Payment Gateway</h1>
+<p class="sub">Read-only demo view. The API key stays in this browser.</p>
+
+<div class="row">
+  <input id="key" placeholder="X-API-Key (demo: sk_demo_merchant_key)" size="42">
+  <button id="save">Load</button>
+  <span id="status" class="muted"></span>
+</div>
+
+<section>
+  <h2>Payments</h2>
+  <table>
+    <thead><tr><th>Created</th><th>Id</th><th>Status</th><th>Amount</th><th>Method</th><th>VA / ref</th></tr></thead>
+    <tbody id="payments"><tr><td colspan="6" class="muted">enter an API key</td></tr></tbody>
+  </table>
+</section>
+
+<section>
+  <h2>Trial balance</h2>
+  <table>
+    <thead><tr><th>Account</th><th>Debit</th><th>Credit</th><th>Net</th></tr></thead>
+    <tbody id="ledger"></tbody>
+  </table>
+  <p id="balanced" class="muted"></p>
+</section>
+
+<section>
+  <h2>Reconciliation</h2>
+  <div class="row">
+    <input id="date" type="date">
+    <button id="recon">Check</button>
+  </div>
+  <pre id="reconOut" class="muted">choose a date</pre>
+</section>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const key = () => localStorage.getItem('pg_key') || '';
+const money = (minor, cur) => new Intl.NumberFormat('id-ID').format(minor) + ' ' + cur;
+
+async function api(path, init = {}) {
+  const res = await fetch(path, {
+    ...init,
+    headers: { 'X-API-Key': key(), ...(init.headers || {}) }
+  });
+  if (!res.ok) throw new Error(res.status + ' ' + res.statusText);
+  return res.json();
+}
+
+function row(cells) {
+  const tr = document.createElement('tr');
+  for (const c of cells) {
+    const td = document.createElement('td');
+    if (c instanceof Node) td.appendChild(c); else td.textContent = c;
+    tr.appendChild(td);
+  }
+  return tr;
+}
+
+async function load() {
+  $('status').textContent = 'loading…';
+  try {
+    const payments = await api('/v1/payments?limit=20');
+    const body = $('payments');
+    body.replaceChildren();
+    if (!payments.length) body.appendChild(row(['—', 'no payments yet', '', '', '', '']));
+    for (const p of payments) {
+      body.appendChild(row([
+        new Date(p.createdAt).toLocaleString(),
+        p.id.slice(0, 8),
+        p.status,
+        money(p.amountMinor, p.currency),
+        p.method,
+        p.vaNumber || p.providerRef || '—'
+      ]));
+    }
+
+    const tb = await api('/v1/ledger/trial-balance');
+    const ledger = $('ledger');
+    ledger.replaceChildren();
+    for (const a of tb.accounts) {
+      const net = a.debitMinor - a.creditMinor;
+      ledger.appendChild(row([a.account, a.debitMinor, a.creditMinor, net]));
+    }
+    $('balanced').textContent = tb.balanced
+      ? 'balanced ✓ (debits equal credits)' : 'NOT balanced';
+    $('balanced').className = tb.balanced ? 'ok' : 'bad';
+    $('status').textContent = 'updated ' + new Date().toLocaleTimeString();
+  } catch (e) {
+    $('status').textContent = 'error: ' + e.message;
+  }
+}
+
+$('save').onclick = () => {
+  localStorage.setItem('pg_key', $('key').value.trim());
+  load();
+};
+$('key').value = key();
+$('date').value = new Date().toISOString().slice(0, 10);
+$('recon').onclick = async () => {
+  try {
+    const r = await api('/v1/reconciliation/' + $('date').value);
+    $('reconOut').textContent = JSON.stringify(r, null, 2);
+  } catch (e) {
+    $('reconOut').textContent = 'error: ' + e.message;
+  }
+};
+if (key()) load();
+</script>
+</body>
+</html>

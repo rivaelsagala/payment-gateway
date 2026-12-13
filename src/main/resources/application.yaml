@@ -48,3 +48,8 @@ app:
   outbox:
     poll-interval: 5000
   admin-key: ${ADMIN_KEY:dev-admin-key}
+  provider: ${PAYMENT_PROVIDER:simulator}
+  midtrans:
+    base-url: ${MIDTRANS_BASE_URL:https://api.sandbox.midtrans.com}
+    server-key: ${MIDTRANS_SERVER_KEY:}
+    client-key: ${MIDTRANS_CLIENT_KEY:}

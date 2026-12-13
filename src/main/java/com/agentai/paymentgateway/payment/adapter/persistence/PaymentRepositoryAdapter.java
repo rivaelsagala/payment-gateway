@@ -6,8 +6,10 @@ import com.agentai.paymentgateway.payment.domain.PaymentRepository;
 import com.agentai.paymentgateway.payment.domain.PaymentStatus;
 import com.agentai.paymentgateway.shared.money.Money;
 import com.agentai.paymentgateway.shared.money.MoneyCurrency;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -54,6 +56,12 @@ public class PaymentRepositoryAdapter implements PaymentRepository {
     @Override
     public Optional<Payment> findByProviderRef(String provider, String providerRef) {
         return jpa.findByProviderAndProviderRef(provider, providerRef).map(this::toDomain);
+    }
+
+    @Override
+    public List<Payment> recent(UUID merchantId, int limit) {
+        return jpa.findByMerchantIdOrderByCreatedAtDesc(merchantId, PageRequest.of(0, limit))
+                .stream().map(this::toDomain).toList();
     }
 
     private Payment toDomain(PaymentJpaEntity e) {

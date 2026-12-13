@@ -1,0 +1,129 @@
+openapi: 3.1.0
+info:
+  title: Payment Gateway API
+  version: 0.1.0
+  description: >
+    Payments with a double-entry ledger, idempotent APIs, verified webhooks, refunds,
+    settlement import and reconciliation. Amounts are integer minor units (IDR exponent 0).
+servers:
+  - url: http://localhost:8080
+security:
+  - merchantKey: []
+paths:
+  /v1/payments:
+    post:
+      summary: Create a payment
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amountMinor, currency, method]
+              properties:
+                amountMinor: { type: integer, minimum: 1, example: 150000 }
+                currency: { type: string, enum: [IDR] }
+                method: { type: string, enum: [QRIS, VA_BCA, VA_BNI, VA_BRI, VA_MANDIRI, EWALLET] }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Payment' } } } }
+        '409': { description: Idempotency key reused with a different body }
+    get:
+      summary: List recent payments
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, default: 20, maximum: 100 } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Payment' } } } } }
+  /v1/payments/{id}:
+    get:
+      summary: Get a payment
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Payment' } } } }
+        '404': { $ref: '#/components/responses/Problem' }
+  /v1/payments/{id}/refunds:
+    post:
+      summary: Refund a payment (omit amountMinor for the remaining amount)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: { amountMinor: { type: integer, minimum: 1 } }
+      responses:
+        '201': { description: Refund accepted }
+        '409': { description: Payment not refundable, or key reused with another amount }
+        '422': { description: Refund exceeds captured amount }
+    get:
+      summary: List refunds for a payment
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: OK } }
+  /v1/webhooks/{provider}:
+    post:
+      summary: Provider callback (signature verified over the raw body)
+      security: []
+      parameters: [{ name: provider, in: path, required: true, schema: { type: string, enum: [simulator, midtrans] } }]
+      responses:
+        '200': { description: Accepted (duplicates are no-ops) }
+        '401': { description: Invalid signature }
+  /v1/simulator/pay/{vaNumber}:
+    post:
+      summary: Simulator payer marks a virtual account paid
+      security: []
+      responses: { '200': { description: Payment after the transition } }
+  /v1/simulator/settlements/{date}.csv:
+    get:
+      summary: Simulator settlement file
+      security: []
+      responses: { '200': { description: CSV rows type,provider_ref,amount_minor,fee_minor,settled_at } }
+  /v1/settlements/import:
+    post:
+      summary: Import a settlement file (admin key)
+      responses:
+        '200': { description: Import and reconciliation counts }
+        '409': { description: Settlement date already imported }
+  /v1/reconciliation/{date}:
+    get:
+      summary: Explain differences for a settlement date
+      responses: { '200': { description: Missing/mismatched/duplicate/recovered counts } }
+  /v1/ledger/trial-balance:
+    get:
+      summary: Account balances; debits must equal credits
+      responses: { '200': { description: Trial balance } }
+components:
+  securitySchemes:
+    merchantKey: { type: apiKey, in: header, name: X-API-Key }
+  parameters:
+    IdempotencyKey: { name: Idempotency-Key, in: header, required: true, schema: { type: string } }
+  responses:
+    Problem:
+      description: RFC 7807 problem+json
+      content:
+        application/problem+json:
+          schema:
+            type: object
+            properties:
+              type: { type: string }
+              title: { type: string }
+              status: { type: integer }
+              detail: { type: string }
+              code: { type: string }
+              traceId: { type: string }
+  schemas:
+    Payment:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [CREATED, PENDING, PAID, SETTLED, EXPIRED, FAILED, PARTIALLY_REFUNDED, REFUNDED] }
+        amountMinor: { type: integer }
+        currency: { type: string }
+        method: { type: string }
+        provider: { type: string }
+        providerRef: { type: string }
+        vaNumber: { type: string }
+        expiresAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }

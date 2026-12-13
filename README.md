@@ -16,8 +16,8 @@ retries, duplicate requests, and out-of-order events.
 | 3 | Inbound webhooks, outbox delivery with retries | done |
 | 4 | Refunds (full and partial) with reversing journals | done |
 | 5 | Settlement import and reconciliation reports | done |
-| 6 | Midtrans adapter (Core API, sandbox) behind the same port | planned |
-| 7 | README/demo polish, OpenAPI, read-only dashboard | planned |
+| 6 | Midtrans adapter (Core API, sandbox) behind the same port | done |
+| 7 | README/demo polish, OpenAPI, read-only dashboard | done |
 
 ## Architecture
 
@@ -159,6 +159,39 @@ curl -s localhost:8080/v1/reconciliation/2026-12-11 -H 'X-API-Key: sk_demo_merch
 - A report row for a payment we never saw as paid is a recovery: it is marked paid (with a ledger
   entry) and settled, counted as `recovered`.
 - Importing the same date twice is `409 SETTLEMENT_ALREADY_IMPORTED`.
+
+## Switching provider
+
+`PAYMENT_PROVIDER` selects the adapter (`simulator` by default):
+
+```bash
+PAYMENT_PROVIDER=midtrans \
+MIDTRANS_SERVER_KEY=<sandbox server key> \
+MIDTRANS_BASE_URL=https://api.sandbox.midtrans.com \
+./mvnw spring-boot:run
+```
+
+The Midtrans adapter uses **Core API** (`/v2/charge`) — not Snap — because Snap returns a token,
+not a virtual account. Mapping:
+
+| Method | Midtrans request | Result |
+| --- | --- | --- |
+| `VA_BCA` / `VA_BNI` / `VA_BRI` / `VA_MANDIRI` | `bank_transfer` + `bank` | `va_numbers[0].va_number` |
+| `QRIS` | `qris` | QR actions, no VA |
+
+Inbound notifications are verified with Midtrans' formula:
+`SHA512(order_id + status_code + gross_amount + serverKey)`. `order_id` is our payment id, so a
+timed-out charge is resolved with `GET /v2/{order_id}/status` instead of re-charging.
+
+Contract tests run against a local HTTP stub (`MidtransProviderTest`), so no sandbox account is
+needed; the live check is a one-line config change once a key exists.
+
+## Dashboard and API docs
+
+- Read-only dashboard: **http://localhost:8080/dashboard.html** (paste the demo API key; it lists
+  payments, the trial balance and reconciliation for a date). The key stays in your browser.
+- OpenAPI description: **http://localhost:8080/openapi.yaml**
+- One-command walkthrough: `scripts/demo.sh` (create → pay → refund → settle → reconcile).
 
 ## Test
 

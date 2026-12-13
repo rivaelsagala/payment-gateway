@@ -41,6 +41,13 @@ public class PaymentController {
         return ResponseEntity.status(HttpStatus.CREATED).body(view);
     }
 
+    @GetMapping
+    public java.util.List<PaymentView> list(
+            @RequestAttribute(ApiKeyAuthFilter.MERCHANT_ID_ATTRIBUTE) UUID merchantId,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "20") int limit) {
+        return getPayment.recent(merchantId, limit);
+    }
+
     @GetMapping("/{id}")
     public PaymentView get(
             @RequestAttribute(ApiKeyAuthFilter.MERCHANT_ID_ATTRIBUTE) UUID merchantId,

@@ -1,6 +1,7 @@
 package com.agentai.paymentgateway.webhook;
 
 import com.agentai.paymentgateway.payment.application.MarkPaymentPaidService;
+import com.agentai.paymentgateway.payment.application.PaymentView;
 import com.agentai.paymentgateway.payment.domain.Payment;
 import com.agentai.paymentgateway.payment.domain.PaymentRepository;
 import com.agentai.paymentgateway.shared.error.ApiErrorCode;
@@ -27,16 +28,20 @@ public class WebhookProcessor {
     private static final Logger log = LoggerFactory.getLogger(WebhookProcessor.class);
 
     private final Map<String, WebhookVerifier> verifiers;
+    private final Map<String, WebhookEventParser> parsers;
     private final WebhookInboxStore inbox;
     private final PaymentRepository payments;
     private final MarkPaymentPaidService markPaid;
     private final ObjectMapper objectMapper;
 
-    public WebhookProcessor(List<WebhookVerifier> verifiers, WebhookInboxStore inbox,
+    public WebhookProcessor(List<WebhookVerifier> verifiers, List<WebhookEventParser> parsers,
+                            WebhookInboxStore inbox,
                             PaymentRepository payments, MarkPaymentPaidService markPaid,
                             ObjectMapper objectMapper) {
         this.verifiers = verifiers.stream()
                 .collect(java.util.stream.Collectors.toMap(WebhookVerifier::provider, v -> v));
+        this.parsers = parsers.stream()
+                .collect(java.util.stream.Collectors.toMap(WebhookEventParser::provider, p -> p));
         this.inbox = inbox;
         this.payments = payments;
         this.markPaid = markPaid;
@@ -50,31 +55,32 @@ public class WebhookProcessor {
         }
         verifier.verify(rawBody, headers);
 
-        WebhookEvent event = parse(rawBody);
+        WebhookEvent event = parse(provider, rawBody);
         var inboxId = inbox.insertIfNew(provider, event.id(), new String(rawBody));
         if (inboxId.isEmpty()) {
             log.info("duplicate webhook provider={} event={}", provider, event.id());
             return;
         }
-        process(inboxId.get(), event);
+        process(inboxId.get(), event, provider);
     }
 
-    private WebhookEvent parse(byte[] rawBody) {
-        try {
-            return objectMapper.readValue(rawBody, WebhookEvent.class);
-        } catch (JacksonException e) {
-            throw new ApiException(ApiErrorCode.VALIDATION_FAILED, "webhook body is not a valid event");
+    private WebhookEvent parse(String provider, byte[] rawBody) {
+        WebhookEventParser parser = parsers.get(provider);
+        if (parser == null) {
+            throw new ApiException(ApiErrorCode.NOT_FOUND, "no event parser for " + provider);
         }
+        return parser.parse(rawBody);
     }
 
     /** No surrounding transaction: each store call and the payment transition commit on their own. */
-    void process(long inboxId, WebhookEvent event) {
+    void process(long inboxId, WebhookEvent event, String provider) {
         try {
             if (!event.isPaid()) {
                 inbox.markProcessed(inboxId);
                 return;
             }
             Payment payment = payments.findByVaNumber(event.paymentRef())
+                    .or(() -> payments.findByProviderRef(provider, event.paymentRef()))
                     .orElseThrow(() -> new ApiException(ApiErrorCode.PAYMENT_NOT_FOUND,
                             "no payment for reference " + event.paymentRef()));
             if (payment.amount().amountMinor() != event.amountMinor()
@@ -82,7 +88,9 @@ public class WebhookProcessor {
                 throw new ApiException(ApiErrorCode.VALIDATION_FAILED,
                         "webhook amount does not match the payment");
             }
-            markPaid.markPaidByVa(event.paymentRef());
+            PaymentView ignored = "midtrans".equals(provider)
+                    ? markPaid.markPaidByProviderRef(provider, event.paymentRef())
+                    : markPaid.markPaidByVa(event.paymentRef());
             inbox.markProcessed(inboxId);
         } catch (ApiException e) {
             park(inboxId, e.getMessage());
@@ -108,8 +116,8 @@ public class WebhookProcessor {
         int retried = 0;
         for (WebhookInboxStore.ParkedEvent parked : due) {
             try {
-                WebhookEvent event = parse(parked.payload().getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                process(parked.id(), event);
+                WebhookEvent event = parse(parked.provider(), parked.payload().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                process(parked.id(), event, parked.provider());
                 retried++;
             } catch (Exception e) {
                 log.debug("retry failed inboxId={}", parked.id());

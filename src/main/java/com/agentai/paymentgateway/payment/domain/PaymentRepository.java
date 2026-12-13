@@ -1,5 +1,6 @@
 package com.agentai.paymentgateway.payment.domain;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -13,4 +14,6 @@ public interface PaymentRepository {
     Optional<Payment> findByVaNumber(String vaNumber);
 
     Optional<Payment> findByProviderRef(String provider, String providerRef);
+
+    List<Payment> recent(UUID merchantId, int limit);
 }

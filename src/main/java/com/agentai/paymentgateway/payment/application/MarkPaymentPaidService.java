@@ -40,7 +40,19 @@ public class MarkPaymentPaidService {
         Payment payment = payments.findByVaNumber(vaNumber)
                 .orElseThrow(() -> new ApiException(ApiErrorCode.PAYMENT_NOT_FOUND,
                         "no payment for virtual account " + vaNumber));
+        return settle(payment);
+    }
 
+    /** Paid notification keyed by the provider's reference (Midtrans sends order_id). */
+    @Transactional
+    public PaymentView markPaidByProviderRef(String provider, String providerRef) {
+        Payment payment = payments.findByProviderRef(provider, providerRef)
+                .orElseThrow(() -> new ApiException(ApiErrorCode.PAYMENT_NOT_FOUND,
+                        "no payment for " + provider + " reference " + providerRef));
+        return settle(payment);
+    }
+
+    private PaymentView settle(Payment payment) {
         Instant now = Instant.now();
         if (payment.status() == PaymentStatus.PAID) {
             return PaymentView.from(payment);
